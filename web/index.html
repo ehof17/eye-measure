@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PD Estimator</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            background: #f3f4f6;
+            color: #1f2937;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+        }
+        .card {
+            background: white;
+            border-radius: 16px;
+            padding: 2rem;
+            max-width: 560px;
+            width: 100%;
+            box-shadow: 0 4px 24px rgba(0,0,0,0.08);
+        }
+        h1 { font-size: 1.75rem; font-weight: 700; margin-bottom: 0.25rem; }
+        .subtitle { color: #6b7280; margin-bottom: 1.5rem; }
+        .instructions {
+            background: #eff6ff;
+            border-left: 4px solid #3b82f6;
+            padding: 1rem 1.25rem;
+            border-radius: 0 8px 8px 0;
+            margin-bottom: 1.5rem;
+            font-size: 0.875rem;
+            line-height: 1.7;
+        }
+        .instructions strong { color: #1d4ed8; }
+        .upload-area {
+            border: 2px dashed #d1d5db;
+            border-radius: 10px;
+            padding: 2rem 1rem;
+            text-align: center;
+            cursor: pointer;
+            transition: border-color 0.15s, background 0.15s;
+            margin-bottom: 1rem;
+        }
+        .upload-area:hover, .upload-area.dragover {
+            border-color: #3b82f6;
+            background: #eff6ff;
+        }
+        .upload-area input { display: none; }
+        .upload-icon { font-size: 2.5rem; margin-bottom: 0.5rem; }
+        .upload-area p { color: #6b7280; font-size: 0.875rem; }
+        .upload-area .hint { font-size: 0.75rem; color: #9ca3af; margin-top: 0.25rem; }
+        #preview {
+            display: none;
+            max-width: 100%;
+            max-height: 320px;
+            object-fit: contain;
+            border-radius: 8px;
+            margin-bottom: 1rem;
+            width: 100%;
+            background: #f9fafb;
+        }
+        button {
+            width: 100%;
+            padding: 0.875rem;
+            background: #3b82f6;
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.15s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+        }
+        button:hover:not(:disabled) { background: #2563eb; }
+        button:disabled { background: #d1d5db; cursor: not-allowed; color: #9ca3af; }
+        .result {
+            display: none;
+            margin-top: 1.5rem;
+            padding: 1.5rem;
+            background: #f0fdf4;
+            border: 1px solid #bbf7d0;
+            border-radius: 12px;
+        }
+        .pd-value {
+            font-size: 3.5rem;
+            font-weight: 800;
+            color: #16a34a;
+            text-align: center;
+            line-height: 1;
+        }
+        .pd-label {
+            text-align: center;
+            color: #15803d;
+            font-size: 0.875rem;
+            margin: 0.25rem 0 1rem;
+        }
+        .normal-range {
+            text-align: center;
+            font-size: 0.75rem;
+            color: #6b7280;
+            margin-bottom: 1rem;
+        }
+        .warning-banner {
+            background: #fff7ed;
+            border: 1px solid #fed7aa;
+            color: #c2410c;
+            font-size: 0.8rem;
+            padding: 0.6rem 0.875rem;
+            border-radius: 8px;
+            margin-bottom: 1rem;
+            display: none;
+        }
+        .details {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.5rem;
+        }
+        .detail-item {
+            background: white;
+            padding: 0.625rem 0.875rem;
+            border-radius: 8px;
+            border: 1px solid #d1fae5;
+        }
+        .detail-label { font-size: 0.7rem; color: #6b7280; text-transform: uppercase; letter-spacing: 0.05em; }
+        .detail-value { font-size: 0.9rem; font-weight: 600; margin-top: 0.1rem; }
+        .error {
+            display: none;
+            margin-top: 1rem;
+            padding: 1rem 1.25rem;
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            border-radius: 10px;
+            color: #dc2626;
+            font-size: 0.875rem;
+            line-height: 1.5;
+        }
+        .spinner {
+            width: 18px;
+            height: 18px;
+            border: 2px solid rgba(255,255,255,0.4);
+            border-top-color: white;
+            border-radius: 50%;
+            animation: spin 0.7s linear infinite;
+            flex-shrink: 0;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+<div class="card">
+    <h1>PD Estimator</h1>
+    <p class="subtitle">Measure your pupillary distance from a photo</p>
+
+    <div class="instructions">
+        <strong>Lick it and stick it.</strong><br>
+        Lick a penny and stick it under your eye, then take a photo facing straight at the camera.
+    </div>
+
+    <img src="/penny.png" alt="Lick it and stick it guide" style="width:100%;border-radius:10px;margin-bottom:1rem;">
+
+    <div class="upload-area" id="uploadArea">
+        <input type="file" id="fileInput" accept="image/*">
+        <div class="upload-icon">📷</div>
+        <p>Click to select a photo or drag &amp; drop</p>
+        <p class="hint">JPG, PNG, HEIC — up to 50 MB</p>
+    </div>
+
+    <img id="preview" alt="Selected photo preview">
+
+    <button id="submitBtn" disabled>Estimate PD</button>
+
+    <div class="result" id="result">
+        <div class="pd-value" id="pdValue"></div>
+        <div class="pd-label">Pupillary Distance</div>
+        <div class="normal-range">Typical adult range: 54 – 74 mm</div>
+        <div class="warning-banner" id="warningBanner">
+            ⚠️ Result is outside the typical adult range. Try retaking the photo with the penny held flat against your cheekbone directly below one eye.
+        </div>
+        <div class="details" id="details"></div>
+    </div>
+
+    <div class="error" id="errorBox"></div>
+</div>
+
+<script>
+    const uploadArea = document.getElementById('uploadArea');
+    const fileInput  = document.getElementById('fileInput');
+    const preview    = document.getElementById('preview');
+    const submitBtn  = document.getElementById('submitBtn');
+    const resultEl   = document.getElementById('result');
+    const errorBox   = document.getElementById('errorBox');
+
+    let selectedFile = null;
+
+    uploadArea.addEventListener('click', () => fileInput.click());
+
+    uploadArea.addEventListener('dragover', e => {
+        e.preventDefault();
+        uploadArea.classList.add('dragover');
+    });
+    uploadArea.addEventListener('dragleave', () => uploadArea.classList.remove('dragover'));
+    uploadArea.addEventListener('drop', e => {
+        e.preventDefault();
+        uploadArea.classList.remove('dragover');
+        if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+    });
+
+    fileInput.addEventListener('change', () => {
+        if (fileInput.files[0]) handleFile(fileInput.files[0]);
+    });
+
+    function handleFile(file) {
+        selectedFile = file;
+        const reader = new FileReader();
+        reader.onload = e => {
+            preview.src = e.target.result;
+            preview.style.display = 'block';
+        };
+        reader.readAsDataURL(file);
+        submitBtn.disabled = false;
+        resultEl.style.display = 'none';
+        errorBox.style.display = 'none';
+    }
+
+    submitBtn.addEventListener('click', async () => {
+        if (!selectedFile) return;
+
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<span class="spinner"></span>Analyzing…';
+        resultEl.style.display = 'none';
+        errorBox.style.display = 'none';
+
+        const formData = new FormData();
+        formData.append('data', selectedFile);
+
+        try {
+            const res  = await fetch('/estimate-pd', { method: 'POST', body: formData });
+            const json = await res.json();
+
+            if (!res.ok) {
+                throw new Error(json.detail || `Server error ${res.status}`);
+            }
+
+            document.getElementById('pdValue').textContent = json.pd_mm.toFixed(1) + ' mm';
+
+            const warning = document.getElementById('warningBanner');
+            warning.style.display = (json.pd_mm < 50 || json.pd_mm > 80) ? 'block' : 'none';
+
+            document.getElementById('details').innerHTML = `
+                <div class="detail-item">
+                    <div class="detail-label">PD in pixels</div>
+                    <div class="detail-value">${json.pd_pixels.toFixed(1)}</div>
+                </div>
+                <div class="detail-item">
+                    <div class="detail-label">Penny diameter</div>
+                    <div class="detail-value">${json.penny_diameter_pixels} px</div>
+                </div>
+                <div class="detail-item">
+                    <div class="detail-label">Scale</div>
+                    <div class="detail-value">${json.mm_per_pixel.toFixed(4)} mm/px</div>
+                </div>
+                <div class="detail-item">
+                    <div class="detail-label">Reference size</div>
+                    <div class="detail-value">19.05 mm</div>
+                </div>
+            `;
+            resultEl.style.display = 'block';
+        } catch (err) {
+            errorBox.textContent = '❌ ' + err.message;
+            errorBox.style.display = 'block';
+        } finally {
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Estimate PD';
+        }
+    });
+</script>
+</body>
+</html>
